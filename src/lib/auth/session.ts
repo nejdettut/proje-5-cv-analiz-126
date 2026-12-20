@@ -16,6 +16,8 @@ function getSecret(): string {
 
 interface SessionPayload {
   uid: string;
+  email?: string;
+  fullName?: string;
   role: "user" | "admin";
   exp: number;
 }
@@ -51,9 +53,16 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
   }
 }
 
-export async function createSessionCookie(user: { id: string; role: "user" | "admin" }): Promise<void> {
+export async function createSessionCookie(user: {
+  id: string;
+  email?: string;
+  fullName?: string;
+  role: "user" | "admin";
+}): Promise<void> {
   const token = signSessionToken({
     uid: user.id,
+    email: user.email,
+    fullName: user.fullName,
     role: user.role,
     exp: Date.now() + SESSION_TTL_MS,
   });
@@ -84,8 +93,25 @@ export async function getCurrentUser(): Promise<PublicUser | null> {
   const payload = verifySessionToken(token);
   if (!payload) return null;
   const user = dbStore.findUserById(payload.uid);
-  if (!user) return null;
-  return toPublicUser(user);
+  if (user) return toPublicUser(user);
+
+  // Serverless cross-container fallback: trust cryptographically signed HMAC token
+  if (payload.email) {
+    const now = new Date().toISOString();
+    return {
+      id: payload.uid,
+      email: payload.email,
+      fullName: payload.fullName || payload.email.split("@")[0],
+      role: payload.role,
+      targetRole: "",
+      kvkkConsentAccepted: true,
+      kvkkConsentAt: now,
+      dataRetentionDays: 365,
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+  return null;
 }
 
 export function verifyPassword(plain: string, hash: string): boolean {

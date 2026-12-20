@@ -21,7 +21,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "E-posta veya şifre hatalı." }, { status: 401 });
     }
 
-    await createSessionCookie({ id: user.id, role: user.role });
+    await createSessionCookie({
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
+    });
     dbStore.addAuditLog({
       userId: user.id,
       action: "USER_LOGIN",

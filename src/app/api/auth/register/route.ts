@@ -24,7 +24,12 @@ export async function POST(req: Request) {
     }
 
     const user = dbStore.createUser(parsed.data);
-    await createSessionCookie({ id: user.id, role: user.role });
+    await createSessionCookie({
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
+    });
 
     return NextResponse.json({ user: toPublicUser(user) }, { status: 201 });
   } catch (err) {

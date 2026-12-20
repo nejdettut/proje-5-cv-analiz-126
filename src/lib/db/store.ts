@@ -73,12 +73,14 @@ function writeDb(db: LocalDatabase): void {
   fs.renameSync(tmpFile, DB_FILE);
 }
 
+const DEFAULT_ADMIN_ID = "00000000-0000-4000-8000-000000000001";
+
 function seedDefaultAdmin(db: LocalDatabase): void {
   const adminEmail = (process.env.ADMIN_EMAIL || "admin@cvintelligence.local").toLowerCase();
   if (!db.users.some((u) => u.email.toLowerCase() === adminEmail)) {
     const now = new Date().toISOString();
     db.users.push({
-      id: crypto.randomUUID(),
+      id: DEFAULT_ADMIN_ID,
       email: adminEmail,
       fullName: "Sistem Yöneticisi",
       passwordHash: bcrypt.hashSync("Admin123!", 10),
