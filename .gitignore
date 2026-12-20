@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+.next/
+out/
+dist/
+*.tsbuildinfo
+
+# Python
+services/ai-engine/.venv/
+services/ai-engine/__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local data & uploads (KVKK - kişisel CV verilerini repoya ekleme!)
+.data/
+
+# Environment
+.env
+.env.local
+.env*.local
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
