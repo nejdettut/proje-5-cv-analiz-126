@@ -7,6 +7,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Badge, Button, Card, SectionHeader } from "@/components/ui/primitives";
 import { SkillComparisonChart } from "@/components/charts/DashboardCharts";
 import type { AnalysisRecord } from "@/types/cv";
+import { mergeAnalyses } from "@/lib/client/localCache";
 
 export default function SkillsPage() {
   const [latest, setLatest] = useState<AnalysisRecord | null>(null);
@@ -15,7 +16,7 @@ export default function SkillsPage() {
   useEffect(() => {
     fetch("/api/analyses", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : { analyses: [] }))
-      .then((d) => setLatest(d.analyses?.[0] || null))
+      .then((d) => setLatest(mergeAnalyses(d.analyses || [])[0] || null))
       .finally(() => setLoading(false));
   }, []);
 

@@ -25,6 +25,7 @@ import {
 } from "@/components/charts/DashboardCharts";
 import type { AnalysisRecord } from "@/types/cv";
 import { formatDateTR } from "@/lib/utils";
+import { downloadReportPdf, mergeAnalyses } from "@/lib/client/localCache";
 
 export default function DashboardPage() {
   const [analyses, setAnalyses] = useState<AnalysisRecord[]>([]);
@@ -33,7 +34,7 @@ export default function DashboardPage() {
   useEffect(() => {
     fetch("/api/analyses", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : { analyses: [] }))
-      .then((d) => setAnalyses(d.analyses || []))
+      .then((d) => setAnalyses(mergeAnalyses(d.analyses || [])))
       .finally(() => setLoading(false));
   }, []);
 
@@ -47,13 +48,14 @@ export default function DashboardPage() {
         action={
           latest ? (
             <div className="flex gap-2">
-              <a
-                href={`/api/reports/${latest.id}/pdf`}
+              <button
+                type="button"
+                onClick={() => downloadReportPdf(latest)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B1F3A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#122C50]"
               >
                 <FileText className="h-4 w-4 text-[#FFC93C]" />
                 PDF Rapor İndir
-              </a>
+              </button>
               <Link href="/upload">
                 <Button size="sm">
                   <UploadCloud className="h-4 w-4" /> Yeni CV Yükle

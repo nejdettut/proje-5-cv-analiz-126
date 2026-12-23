@@ -7,23 +7,48 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Badge, Button, Card, SectionHeader } from "@/components/ui/primitives";
 import type { AnalysisRecord } from "@/types/cv";
 import { formatDateTR } from "@/lib/utils";
+import {
+  downloadReportPdf,
+  fetchReportPdfBlobUrl,
+  mergeAnalyses,
+} from "@/lib/client/localCache";
 
 export default function ReportsPage() {
   const [analyses, setAnalyses] = useState<AnalysisRecord[]>([]);
   const [selected, setSelected] = useState<AnalysisRecord | null>(null);
   const [previewMode, setPreviewMode] = useState<"pdf" | "print-a4">("pdf");
+  const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     fetch("/api/analyses", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : { analyses: [] }))
       .then((d) => {
-        const list = d.analyses || [];
+        const list = mergeAnalyses(d.analyses || []);
         setAnalyses(list);
         if (list[0]) setSelected(list[0]);
       })
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (!selected || previewMode !== "pdf") return;
+    let cancelled = false;
+    let createdUrl: string | null = null;
+    setPdfBlobUrl(null);
+    fetchReportPdfBlobUrl(selected)
+      .then((url) => {
+        createdUrl = url;
+        if (!cancelled) setPdfBlobUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setPdfBlobUrl(null);
+      });
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [selected, previewMode]);
 
   return (
     <AppShell>
@@ -103,11 +128,9 @@ export default function ReportsPage() {
                     >
                       <FileText className="h-3.5 w-3.5" /> A4 Özet Görünüm
                     </Button>
-                    <a href={`/api/reports/${selected.id}/pdf`}>
-                      <Button variant="secondary" size="sm">
-                        <Download className="h-3.5 w-3.5 text-[#FFC93C]" /> PDF İndir
-                      </Button>
-                    </a>
+                    <Button variant="secondary" size="sm" onClick={() => downloadReportPdf(selected)}>
+                      <Download className="h-3.5 w-3.5 text-[#FFC93C]" /> PDF İndir
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"
@@ -123,12 +146,18 @@ export default function ReportsPage() {
 
                 {previewMode === "pdf" ? (
                   <div className="no-print overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
-                    <iframe
-                      key={selected.id}
-                      src={`/api/reports/${selected.id}/pdf?inline=1`}
-                      className="h-[760px] w-full"
-                      title="Kurumsal PDF Rapor Önizleme"
-                    />
+                    {pdfBlobUrl ? (
+                      <iframe
+                        key={selected.id}
+                        src={pdfBlobUrl}
+                        className="h-[760px] w-full"
+                        title="Kurumsal PDF Rapor Önizleme"
+                      />
+                    ) : (
+                      <div className="flex h-64 items-center justify-center text-xs text-slate-500">
+                        Kurumsal A4 PDF önizlemesi hazırlanıyor...
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-6 bg-white p-4 text-sm text-[#0B1F3A]">

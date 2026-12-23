@@ -7,6 +7,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Badge, Button, Card, SectionHeader } from "@/components/ui/primitives";
 import type { AnalysisRecord } from "@/types/cv";
 import { formatDateTimeTR } from "@/lib/utils";
+import { downloadReportPdf, mergeAnalyses } from "@/lib/client/localCache";
 
 export default function HistoryPage() {
   const [analyses, setAnalyses] = useState<AnalysisRecord[]>([]);
@@ -18,7 +19,7 @@ export default function HistoryPage() {
     fetch("/api/analyses", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : { analyses: [] }))
       .then((d) => {
-        const list: AnalysisRecord[] = d.analyses || [];
+        const list: AnalysisRecord[] = mergeAnalyses(d.analyses || []);
         setAnalyses(list);
         if (list[0]) setLeftId(list[0].id);
         if (list[1]) setRightId(list[1].id);
@@ -141,12 +142,13 @@ export default function HistoryPage() {
                       <td className="py-3 pr-4 font-semibold">{a.scores.atsScore}/100</td>
                       <td className="py-3 pr-4 font-semibold text-[#1E6FFF]">%{a.comparison.matchRate}</td>
                       <td className="py-3 text-right">
-                        <a
-                          href={`/api/reports/${a.id}/pdf`}
+                        <button
+                          type="button"
+                          onClick={() => downloadReportPdf(a)}
                           className="inline-flex items-center gap-1 font-semibold text-[#1E6FFF] hover:underline"
                         >
                           <FileText className="h-3.5 w-3.5" /> İndir
-                        </a>
+                        </button>
                       </td>
                     </tr>
                   ))}

@@ -7,6 +7,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Badge, Button, Card, SectionHeader } from "@/components/ui/primitives";
 import type { AnalysisRecord } from "@/types/cv";
 import { formatDateTR } from "@/lib/utils";
+import { getCachedCvs, mergeAnalyses, upsertCachedAnalysis } from "@/lib/client/localCache";
 
 export default function MarketPage() {
   const [analyses, setAnalyses] = useState<AnalysisRecord[]>([]);
@@ -16,11 +17,10 @@ export default function MarketPage() {
 
   async function load() {
     const res = await fetch("/api/analyses", { cache: "no-store" });
-    if (res.ok) {
-      const d = await res.json();
-      setAnalyses(d.analyses || []);
-      if (d.analyses?.[0]) setCustomQuery(d.analyses[0].profession);
-    }
+    const serverList = res.ok ? (await res.json()).analyses || [] : [];
+    const merged = mergeAnalyses(serverList);
+    setAnalyses(merged);
+    if (merged[0]) setCustomQuery(merged[0].profession);
     setLoading(false);
   }
 
@@ -34,15 +34,28 @@ export default function MarketPage() {
     if (!latest) return;
     setRefreshing(true);
     try {
+      const cachedCv = getCachedCvs().find((c) => c.id === latest.cvDocumentId);
       const res = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           cvId: latest.cvDocumentId,
           targetRole: customQuery.trim() || latest.profession,
+          cvPayload: cachedCv
+            ? {
+                fileName: cachedCv.fileName,
+                rawText: cachedCv.rawText,
+                extractedData: cachedCv.extractedData,
+                kvkkAiConsent: true,
+              }
+            : undefined,
         }),
       });
-      if (res.ok) await load();
+      if (res.ok) {
+        const d = await res.json();
+        if (d.analysis) upsertCachedAnalysis(d.analysis);
+        await load();
+      }
     } finally {
       setRefreshing(false);
     }

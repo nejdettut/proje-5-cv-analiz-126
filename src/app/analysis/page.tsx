@@ -7,6 +7,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Badge, Button, Card, ScoreBar, SectionHeader } from "@/components/ui/primitives";
 import type { AnalysisRecord } from "@/types/cv";
 import { formatDateTR } from "@/lib/utils";
+import { downloadReportPdf, mergeAnalyses } from "@/lib/client/localCache";
 
 export default function AnalysisPage() {
   const [analyses, setAnalyses] = useState<AnalysisRecord[]>([]);
@@ -17,7 +18,7 @@ export default function AnalysisPage() {
     fetch("/api/analyses", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : { analyses: [] }))
       .then((d) => {
-        const list = d.analyses || [];
+        const list = mergeAnalyses(d.analyses || []);
         setAnalyses(list);
         if (list[0]) setSelectedId(list[0].id);
       })
@@ -47,11 +48,9 @@ export default function AnalysisPage() {
                   ))}
                 </select>
               )}
-              <a href={`/api/reports/${current.id}/pdf`}>
-                <Button variant="secondary" size="sm">
-                  <FileText className="h-4 w-4 text-[#FFC93C]" /> PDF İndir
-                </Button>
-              </a>
+              <Button variant="secondary" size="sm" onClick={() => downloadReportPdf(current)}>
+                <FileText className="h-4 w-4 text-[#FFC93C]" /> PDF İndir
+              </Button>
             </div>
           )
         }

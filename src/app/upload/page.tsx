@@ -17,6 +17,12 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Badge, Button, Card, SectionHeader } from "@/components/ui/primitives";
 import type { CVDocument, ExtractedCVData } from "@/types/cv";
 import { formatBytes, formatDateTimeTR } from "@/lib/utils";
+import {
+  mergeCvs,
+  removeCachedCv,
+  upsertCachedAnalysis,
+  upsertCachedCv,
+} from "@/lib/client/localCache";
 
 export default function UploadPage() {
   const router = useRouter();
@@ -34,17 +40,17 @@ export default function UploadPage() {
   const [saving, setSaving] = useState(false);
   const [targetRole, setTargetRole] = useState("");
   const [showPreview, setShowPreview] = useState(false);
+  const [localPdfUrls, setLocalPdfUrls] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
 
   async function loadCvs() {
     const res = await fetch("/api/cv", { cache: "no-store" });
-    if (res.ok) {
-      const data = await res.json();
-      setCvs(data.cvs || []);
-      if (!selectedCv && data.cvs?.length > 0) {
-        setSelectedCv(data.cvs[0]);
-        setEditData(data.cvs[0].extractedData);
-      }
+    const serverCvs: CVDocument[] = res.ok ? (await res.json()).cvs || [] : [];
+    const merged = mergeCvs(serverCvs);
+    setCvs(merged);
+    if (!selectedCv && merged.length > 0) {
+      setSelectedCv(merged[0]);
+      setEditData(merged[0].extractedData);
     }
   }
 
@@ -91,6 +97,9 @@ export default function UploadPage() {
         return;
       }
 
+      const blobUrl = URL.createObjectURL(file);
+      setLocalPdfUrls((prev) => ({ ...prev, [data.cv.id]: blobUrl }));
+      upsertCachedCv(data.cv);
       setSelectedCv(data.cv);
       setEditData(data.cv.extractedData);
       setTargetRole(data.cv.extractedData.profession || "");
@@ -118,12 +127,11 @@ export default function UploadPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ extractedData: editData }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setMessage({ type: "error", text: data.error || "Güncelleme başarısız." });
-        return;
-      }
-      setSelectedCv(data.cv);
+      const updatedCv: CVDocument = res.ok
+        ? (await res.json()).cv
+        : { ...selectedCv, extractedData: editData, isVerifiedByUser: true, updatedAt: new Date().toISOString() };
+      upsertCachedCv(updatedCv);
+      setSelectedCv(updatedCv);
       setMessage({ type: "success", text: "Çıkarılan CV bilgileri onaylandı ve kaydedildi." });
       await loadCvs();
     } finally {
@@ -136,25 +144,35 @@ export default function UploadPage() {
     setAnalyzing(true);
     setMessage(null);
     try {
-      if (editData) {
-        await fetch(`/api/cv/${selectedCv.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ extractedData: editData }),
-        });
-      }
+      const activeData = editData || selectedCv.extractedData;
+      const updatedCv: CVDocument = {
+        ...selectedCv,
+        extractedData: activeData,
+        isVerifiedByUser: true,
+      };
+      upsertCachedCv(updatedCv);
+
       const res = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           cvId: selectedCv.id,
-          targetRole: targetRole.trim() || editData?.profession || undefined,
+          targetRole: targetRole.trim() || activeData?.profession || undefined,
+          cvPayload: {
+            fileName: selectedCv.fileName,
+            rawText: selectedCv.rawText,
+            extractedData: activeData,
+            kvkkAiConsent: true,
+          },
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         setMessage({ type: "error", text: data.error || "Analiz başlatılamadı." });
         return;
+      }
+      if (data.analysis) {
+        upsertCachedAnalysis(data.analysis);
       }
       router.push("/analysis");
     } catch {
@@ -166,14 +184,13 @@ export default function UploadPage() {
 
   async function handleDeleteCv(cvId: string) {
     if (!confirm("Bu CV versiyonunu ve ilişkili analizleri kalıcı olarak silmek istiyor musunuz?")) return;
-    const res = await fetch(`/api/cv/${cvId}`, { method: "DELETE" });
-    if (res.ok) {
-      if (selectedCv?.id === cvId) {
-        setSelectedCv(null);
-        setEditData(null);
-      }
-      await loadCvs();
+    await fetch(`/api/cv/${cvId}`, { method: "DELETE" }).catch(() => null);
+    removeCachedCv(cvId);
+    if (selectedCv?.id === cvId) {
+      setSelectedCv(null);
+      setEditData(null);
     }
+    await loadCvs();
   }
 
   const csvToList = (s: string) =>
@@ -386,7 +403,7 @@ export default function UploadPage() {
               {showPreview && (
                 <div className="mb-5 overflow-hidden rounded-xl border border-slate-200">
                   <iframe
-                    src={`/api/cv/${selectedCv.id}/file`}
+                    src={localPdfUrls[selectedCv.id] || `/api/cv/${selectedCv.id}/file`}
                     className="h-96 w-full"
                     title="CV PDF Önizleme"
                   />
